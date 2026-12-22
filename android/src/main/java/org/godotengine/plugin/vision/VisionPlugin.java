@@ -22,6 +22,7 @@ import java.util.Set;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.function.Predicate;
 
 import org.godotengine.godot.Godot;
 import org.godotengine.godot.Dictionary;
@@ -70,6 +71,24 @@ public class VisionPlugin extends GodotPlugin {
 	static final int DEFAULT_MAX_HANDS = 2;
 	static final int ABSOLUTE_MAX_HANDS = 10;
 
+	// -- Selective export -----------------------------------------------------
+	//
+	// The export preset options vision/face_mesh and vision/hand_landmarks
+	// leave a feature's library out of the app. The plugin then finds the
+	// library's classes missing at runtime, and reports an error for that
+	// feature instead of crashing.
+
+	static final String FACE_MESH_CLASS = "com.google.mlkit.vision.facemesh.FaceMeshDetection";
+	static final String HAND_LANDMARKER_CLASS = "com.google.mediapipe.tasks.vision.handlandmarker.HandLandmarker";
+	static final String FACE_MESH_NOT_EXPORTED =
+			"Face mesh detection was not exported: enable the vision/face_mesh export option";
+	static final String HAND_LANDMARKS_NOT_EXPORTED =
+			"Hand landmark detection was not exported: enable the vision/hand_landmarks export option";
+	static final String HAND_MODEL_NOT_LOADED =
+			"Hand landmark model not loaded (load_hand_model() was not called with the model file)";
+
+	private Predicate<String> classAvailable = VisionPlugin::isClassPresent;
+
 	/** Detector is held as a field so it can be closed and recreated. */
 	private FaceMeshDetector faceMeshDetector;
 
@@ -82,10 +101,12 @@ public class VisionPlugin extends GodotPlugin {
 
 	private Executor handExecutor = Executors.newSingleThreadExecutor();
 	private HandDetector.Factory handDetectorFactory =
-			maxHands -> new MediaPipeHandDetector(getActivity(), maxHands);
+			(maxHands, model) -> new MediaPipeHandDetector(getActivity(), maxHands, model);
 	private HandDetector handDetector;
 	private int handDetectorMaxHands;
 	private volatile int maxHands = DEFAULT_MAX_HANDS;
+	/** The hand_landmarker.task contents, from load_hand_model(). Only used on the hand thread. */
+	private ByteBuffer handModel;
 
 	public VisionPlugin(Godot godot) {
 		super(godot);
@@ -114,7 +135,11 @@ public class VisionPlugin extends GodotPlugin {
 	@Override
 	public void onGodotSetupCompleted() {
 		super.onGodotSetupCompleted();
-		initDetector();
+		if (classAvailable.test(FACE_MESH_CLASS)) {
+			initDetector();
+		} else {
+			Log.i(LOG_TAG, "ML Kit face mesh detection is not in this export; scan_face() is disabled");
+		}
 	}
 
 	// -------------------------------------------------------------------------
@@ -156,8 +181,11 @@ public class VisionPlugin extends GodotPlugin {
 		Log.d(LOG_TAG, "scan_face() invoked");
 
 		if (faceMeshDetector == null) {
+			String description = classAvailable.test(FACE_MESH_CLASS)
+					? "Detector not initialised"
+					: FACE_MESH_NOT_EXPORTED;
 			emitSignal(FACE_MESH_FAILED_SIGNAL,
-					new ScanError(Code.INTERNAL_ERROR, "Detector not initialised").buildRawData());
+					new ScanError(Code.INTERNAL_ERROR, description).buildRawData());
 			return;
 		}
 
@@ -215,6 +243,37 @@ public class VisionPlugin extends GodotPlugin {
 	public void set_max_hands(int aMaxHands) {
 		maxHands = Math.max(1, Math.min(aMaxHands, ABSOLUTE_MAX_HANDS));
 		Log.d(LOG_TAG, "set_max_hands(" + aMaxHands + ") -> " + maxHands);
+	}
+
+	// -------------------------------------------------------------------------
+	// load_hand_model
+	// Called from GDScript (Vision.gd) with the contents of
+	// res://assets/VisionPlugin/hand_landmarker.task before the first
+	// scan_hands(). Godot packs project files, so Android code can't open the
+	// model by path; the export plugin adds the file only when the
+	// vision/hand_landmarks export option is enabled.
+	// -------------------------------------------------------------------------
+	@UsedByGodot
+	public void load_hand_model(byte[] model) {
+		Log.d(LOG_TAG, "load_hand_model(" + (model == null ? 0 : model.length) + " bytes)");
+		if (model == null || model.length == 0) {
+			return;
+		}
+
+		// MediaPipe needs a direct buffer.
+		ByteBuffer buffer = ByteBuffer.allocateDirect(model.length);
+		buffer.put(model);
+		buffer.flip();
+
+		try {
+			handExecutor.execute(() -> {
+				handModel = buffer;
+				// A detector built from an earlier model is rebuilt on the next scan.
+				closeHandDetector();
+			});
+		} catch (Exception e) {
+			Log.e(LOG_TAG, "Could not load the hand model", e);
+		}
 	}
 
 	// -------------------------------------------------------------------------
@@ -289,8 +348,18 @@ public class VisionPlugin extends GodotPlugin {
 		}
 
 		if (handDetector == null) {
+			if (!classAvailable.test(HAND_LANDMARKER_CLASS)) {
+				emitSignal(HAND_LANDMARKS_FAILED_SIGNAL,
+						new ScanError(Code.INTERNAL_ERROR, HAND_LANDMARKS_NOT_EXPORTED).buildRawData());
+				return;
+			}
+			if (handModel == null) {
+				emitSignal(HAND_LANDMARKS_FAILED_SIGNAL,
+						new ScanError(Code.INTERNAL_ERROR, HAND_MODEL_NOT_LOADED).buildRawData());
+				return;
+			}
 			try {
-				handDetector = handDetectorFactory.create(wantedMaxHands);
+				handDetector = handDetectorFactory.create(wantedMaxHands, handModel.duplicate());
 				handDetectorMaxHands = wantedMaxHands;
 				Log.d(LOG_TAG, "HandDetector initialised (max hands: " + wantedMaxHands + ")");
 			} catch (Exception e) {
@@ -361,6 +430,20 @@ public class VisionPlugin extends GodotPlugin {
 	/** Test hook: replaces the hand-detection thread, e.g. with a direct executor. */
 	void setHandExecutor(Executor executor) {
 		this.handExecutor = executor;
+	}
+
+	/** Test hook: decides whether an optional library's class is in the app. */
+	void setClassAvailable(Predicate<String> predicate) {
+		this.classAvailable = predicate;
+	}
+
+	private static boolean isClassPresent(String className) {
+		try {
+			Class.forName(className, false, VisionPlugin.class.getClassLoader());
+			return true;
+		} catch (ClassNotFoundException | LinkageError e) {
+			return false;
+		}
 	}
 
 	/** Test hook: replaces the factory that creates the hand detector. */

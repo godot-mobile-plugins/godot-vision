@@ -27,6 +27,12 @@ const DEFAULT_MAX_HANDS: int = 2
 ## Hard upper bound on the hand limit accepted by the underlying plugins on both platforms.
 const ABSOLUTE_MAX_HANDS: int = 10
 
+## The hand landmark model.  iOS exports bundle it with the app; on Android it is
+## read from the project and passed to the plugin before the first scan_hands().
+## The export plugin includes it only when the vision/hand_landmarks export
+## option is enabled.
+const HAND_MODEL_PATH: String = "res://assets/%s/hand_landmarker.task" % PLUGIN_SINGLETON_NAME
+
 var _plugin_singleton: Object
 
 ## Current face limit.  Updated by set_max_faces(); re-applied whenever the
@@ -37,6 +43,10 @@ var _max_faces: int = DEFAULT_MAX_FACES
 ## Current hand limit.  Updated by set_max_hands() and re-applied on reconnect,
 ## like _max_faces.
 var _max_hands: int = DEFAULT_MAX_HANDS
+
+## Whether the hand model has been read and passed to the Android plugin (done
+## once, on the first scan_hands()).
+var _hand_model_checked: bool = false
 
 
 func _ready() -> void:
@@ -140,9 +150,25 @@ func set_max_hands(a_max_hands: int) -> void:
 # ---------------------------------------------------------------------------
 func scan_hands(a_image: Image) -> void:
 	if _plugin_singleton:
+		if OS.has_feature("android") and not _hand_model_checked:
+			_hand_model_checked = true
+			_load_hand_model()
 		_plugin_singleton.scan_hands(_to_rgba8_image_info(a_image).get_raw_data())
 	else:
 		GmpLogger.log_error("%s plugin not initialized" % PLUGIN_SINGLETON_NAME)
+
+
+# Passes the hand model to the Android plugin.  When the model is missing (hand
+# landmarks not exported), the plugin reports the error through
+# hand_landmarks_failed.
+func _load_hand_model() -> void:
+	var model: PackedByteArray = FileAccess.get_file_as_bytes(HAND_MODEL_PATH)
+	if model.is_empty():
+		GmpLogger.log_error(
+			"%s not found; enable the vision/hand_landmarks export option to use scan_hands()" % HAND_MODEL_PATH
+		)
+		return
+	_plugin_singleton.load_hand_model(model)
 
 
 # ML Kit / MediaPipe expects RGBA8 raw bytes (matches Godot's FORMAT_RGBA8 layout).

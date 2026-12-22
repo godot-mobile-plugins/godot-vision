@@ -2,30 +2,33 @@
 // © 2026-present https://github.com/cengiz-pz
 //
 
-// Packages the MediaPipe hand landmarker model into the plugin AAR's assets, where
-// MediaPipeHandDetector loads it from (BaseOptions.setModelAssetPath). The model files are
-// kept once, in ios/assets, which the iOS build bundles as a whole; Android takes only the
-// hand model, as it uses ML Kit (which brings its own model) for face meshes.
+// Adds the MediaPipe hand landmarker model to the Android plugin build, under
+// res://assets/<plugin name>/ like the iOS build does. It is not packaged in the AAR: the
+// export plugin (VisionPlugin.gd) adds it to the exported project only when the
+// vision/hand_landmarks export option is enabled, and Vision.gd passes it to the Android plugin.
+// The model files are kept once, in ios/assets; Android takes only the hand model, as it uses
+// ML Kit (which brings its own model) for face meshes.
 
 val repositoryRootDir: String by project.extra
-val androidModelAssetsDir = layout.buildDirectory.dir("generated/modelAssets")
 
-val copyAndroidModelAssets =
-    tasks.register<Sync>("copyAndroidModelAssets") {
-        description = "Copies the model assets that the Android plugin needs into its generated assets directory"
-        from("$repositoryRootDir/ios/assets") { include("hand_landmarker.task") }
-        into(androidModelAssetsDir)
+// Applied scripts can't see build-logic's loadPluginConfig(), so derive the plugin name
+// (pluginNodeName + "Plugin") from config/plugin.properties directly.
+val pluginName =
+    java.util
+        .Properties()
+        .apply { file("$repositoryRootDir/common/config/plugin.properties").reader().use { load(it) } }
+        .getProperty("pluginNodeName") + "Plugin"
+
+// buildAndroidDebug / buildAndroidRelease are registered after this script is applied.
+tasks.matching { it.name == "buildAndroidDebug" || it.name == "buildAndroidRelease" }.configureEach {
+    (this as Copy).from("$repositoryRootDir/ios/assets") {
+        include("hand_landmarker.task")
+        into("assets/$pluginName")
     }
-
-// This script is applied before the Android library plugin, so wait for it. Applied scripts
-// can't see the Android Gradle Plugin's types, so the extension is configured dynamically:
-// android.sourceSets.main.assets.srcDir(androidModelAssetsDir)
-plugins.withId("com.android.library") {
-    val sourceSets = extensions.getByName("android").withGroovyBuilder { getProperty("sourceSets") }
-    val main = (sourceSets as NamedDomainObjectContainer<*>).getByName("main")
-    main.withGroovyBuilder { getProperty("assets") }.withGroovyBuilder { "srcDir"(androidModelAssetsDir.get().asFile) }
 }
 
-tasks.matching { it.name == "preBuild" }.configureEach {
-    dependsOn(copyAndroidModelAssets)
+val demoDir: String by project.extra
+
+tasks.matching { it.name == "uninstallAndroid" }.configureEach {
+    (this as Delete).delete("$demoDir/assets/$pluginName/hand_landmarker.task")
 }

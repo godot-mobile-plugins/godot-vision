@@ -33,6 +33,7 @@ A Godot plugin that provides a unified GDScript interface for **face mesh detect
 - Built-in **wireframe drawing utilities**: overlay a mesh on an existing image or generate a transparent mesh layer for compositing
 - Detect one or more **hands** with MediaPipe's Hand Landmarker: **21 landmarks** per hand in image and real-world (metre) coordinates, plus **handedness** (left/right) with a confidence score; set the hand limit with `set_max_hands()` on both platforms
 - Built-in **hand skeleton drawing utilities**, mirroring the face mesh ones
+- **Selective export**: choose per export preset whether face mesh detection, hand landmark detection or both are exported, leaving the other feature's libraries and model out of the app
 - Typed result and error classes (`FaceScanResult`, `FaceMeshInfo`, `HandScanResult`, `HandInfo`, `ScanError`) for clean, idiomatic GDScript
 
 <br>
@@ -48,6 +49,7 @@ A Godot plugin that provides a unified GDScript interface for **face mesh detect
   - [Vision constants](#vision-constants)
   - [Static drawing utilities](#static-drawing-utilities)
 - [Classes](#classes)
+- [Selective Export](#selective-export)
 - [Platform-Specific Notes](#platform-specific-notes)
 - [Links](#links)
 - [All Plugins](#all-plugins)
@@ -370,6 +372,21 @@ Wraps a Godot `Image` as a serialisable dictionary for transfer to the native pl
 | `is_valid()` | `bool` | Returns `true` when width, height, and buffer are all present. |
 | `get_raw_data()` | `Dictionary` | Returns the underlying raw data dictionary. |
 
+<a name="selective-export"></a>
+
+## <img src="https://raw.githubusercontent.com/godot-mobile-plugins/godot-vision/main/addon/src/main/icon.png" width="20"> Selective Export
+Each Android and iOS export preset has two options, under **Options → Vision** in the Export dialog. Both are enabled by default; disable a feature your game doesn't use to make the app smaller.
+
+| Option | What it exports |
+| :--- | :--- |
+| `vision/face_mesh` | Face mesh detection (`scan_face()`). **Android:** the ML Kit Face Mesh Detection library, which includes its model. **iOS:** the `face_landmarker.task` model. |
+| `vision/hand_landmarks` | Hand landmark detection (`scan_hands()`). **Android:** the MediaPipe Tasks Vision library and the `hand_landmarker.task` model. **iOS:** the `hand_landmarker.task` model. |
+
+- Calling the method of a feature that was not exported emits its `*_failed` signal with `ScanError.Code.INTERNAL_ERROR` and a description naming the option to enable.
+- The models are kept in `res://assets/VisionPlugin/`. The export adds a model only when its feature is enabled, even if the preset's include filter matches `*.task` files.
+- On iOS the MediaPipe library itself is always exported, as both features use it.
+- The editor shows a warning when a preset disables both features.
+
 <a name="platform-specific-notes"></a>
 
 ## <img src="https://raw.githubusercontent.com/godot-mobile-plugins/godot-vision/main/addon/src/main/icon.png" width="20"> Platform-Specific Notes
@@ -377,7 +394,7 @@ Wraps a Godot `Image` as a serialisable dictionary for transfer to the native pl
 ### Android
 - Download Android export template and enable gradle build from export settings
 - The face mesh detector uses [ML Kit Face Mesh Detection](https://developers.google.com/ml-kit/vision/face-mesh-detection/android). The underlying `FaceMeshDetectorOptions.Builder` does not expose a max-faces setting; the SDK default of **5 faces** is always used regardless of any `set_max_faces()` call.
-- The hand landmark detector uses [MediaPipe Hand Landmarker](https://ai.google.dev/edge/mediapipe/solutions/vision/hand_landmarker/android). Its model (`hand_landmarker.task`, about 7.5 MB) is packaged in the plugin's AAR. Detection runs on a background thread, so it does not block the game loop.
+- The hand landmark detector uses [MediaPipe Hand Landmarker](https://ai.google.dev/edge/mediapipe/solutions/vision/hand_landmarker/android). Its model (`hand_landmarker.task`, about 7.5 MB) is kept in `res://assets/VisionPlugin/`; `Vision.gd` passes it to the Android plugin on the first `scan_hands()` call. Detection runs on a background thread, so it does not block the game loop.
 - **Troubleshooting:**
 - Logs: `adb logcat | grep 'godot'` (Linux), `adb.exe logcat | select-string "godot"` (Windows)
 - You may find the following resources helpful:

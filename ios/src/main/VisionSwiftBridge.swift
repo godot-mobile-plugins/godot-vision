@@ -58,6 +58,14 @@ public class VisionSwiftBridge: NSObject {
 	// FaceMeshCallbackHandler holds no reference back to VisionSwiftBridge.
 	@objc public var delegate: VisionSwiftBridgeDelegate?
 
+	// Error descriptions for features that the export preset left out (the
+	// vision/face_mesh and vision/hand_landmarks export options).  Same text as
+	// the Android plugin.
+	static let faceMeshNotExported =
+		"Face mesh detection was not exported: enable the vision/face_mesh export option"
+	static let handLandmarksNotExported =
+		"Hand landmark detection was not exported: enable the vision/hand_landmarks export option"
+
 	var landmarkerService: (any FaceDetecting)?
 
 	// Maximum number of faces passed to FaceLandmarkerService on (re-)init.
@@ -198,7 +206,10 @@ public class VisionSwiftBridge: NSObject {
 			// Surface the actual error that caused initialisation to fail rather
 			// than the generic "not initialised" message that swallows the cause.
 			let description: String
-			if let err = initializationError {
+			if case FaceLandmarkerService.ServiceError.modelNotFound? = initializationError {
+				// The export preset left the model out (vision/face_mesh disabled).
+				description = Self.faceMeshNotExported
+			} else if let err = initializationError {
 				description = "Landmarker service failed to initialise: \(err)"
 			} else {
 				description = "Landmarker service not initialised"
@@ -263,6 +274,10 @@ public class VisionSwiftBridge: NSObject {
 			do {
 				handLandmarkerService = try handLandmarkerFactory(maxHands)
 				handServiceMaxHands = maxHands
+			} catch HandLandmarkerService.ServiceError.modelNotFound {
+				// The export preset left the model out (vision/hand_landmarks disabled).
+				deliverHandFailure(ScanError(code: .internalError, description: Self.handLandmarksNotExported))
+				return
 			} catch {
 				NSLog("[VisionSwiftBridge] Failed to initialise HandLandmarkerService: \(error)")
 				deliverHandFailure(ScanError(code: .internalError,

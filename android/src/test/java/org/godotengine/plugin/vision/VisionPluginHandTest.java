@@ -73,12 +73,13 @@ class VisionPluginHandTest {
 	void setUp() {
 		plugin = new VisionPlugin(new Godot());
 		plugin.setHandExecutor(Runnable::run);
-		plugin.setHandDetectorFactory(maxHands -> {
+		plugin.setHandDetectorFactory((maxHands, model) -> {
 			FakeHandDetector detector = new FakeHandDetector(maxHands);
 			detector.result = nextResult;
 			createdDetectors.add(detector);
 			return detector;
 		});
+		plugin.load_hand_model(new byte[] {1, 2, 3});
 	}
 
 	private Dictionary lastPayload() {
@@ -216,7 +217,7 @@ class VisionPluginHandTest {
 		@Test
 		@DisplayName("detector throws -> SCANNER_FAILURE with its message")
 		void detectorThrows() {
-			plugin.setHandDetectorFactory(maxHands -> {
+			plugin.setHandDetectorFactory((maxHands, model) -> {
 				FakeHandDetector detector = new FakeHandDetector(maxHands);
 				detector.failure = new IllegalStateException("boom");
 				return detector;
@@ -229,14 +230,14 @@ class VisionPluginHandTest {
 		@Test
 		@DisplayName("detector creation fails -> INTERNAL_ERROR, retried on the next scan")
 		void creationFails() {
-			plugin.setHandDetectorFactory(maxHands -> {
+			plugin.setHandDetectorFactory((maxHands, model) -> {
 				throw new IllegalStateException("model missing");
 			});
 			plugin.scan_hands(ImageInfoFixtures.validImageDict(4, 2));
 			assertEquals(ScanError.Code.INTERNAL_ERROR.ordinal(), lastErrorCode());
 			assertTrue(((String) lastPayload().get("description")).contains("model missing"));
 
-			plugin.setHandDetectorFactory(maxHands -> {
+			plugin.setHandDetectorFactory((maxHands, model) -> {
 				FakeHandDetector detector = new FakeHandDetector(maxHands);
 				detector.result = nextResult;
 				return detector;

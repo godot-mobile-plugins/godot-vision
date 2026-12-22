@@ -30,3 +30,8 @@
 -keep class com.google.mediapipe.** { *; }
 -keep class * extends com.google.protobuf.GeneratedMessageLite { *; }
 -dontwarn com.google.mediapipe.**
+
+# The vision/face_mesh and vision/hand_landmarks export options can leave ML Kit or MediaPipe out
+# of the app. The plugin checks for them at runtime, so R8 must not fail on the missing classes.
+-dontwarn com.google.mlkit.**
+-dontwarn com.google.android.gms.tasks.**
