@@ -5,5 +5,5 @@
 package android.app;
 
 /** Minimal Activity stub - satisfies the compiler without the Android SDK. */
-public class Activity {
+public class Activity extends android.content.Context {
 }

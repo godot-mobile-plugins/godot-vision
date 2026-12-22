@@ -23,7 +23,7 @@
 
 # <img src="https://raw.githubusercontent.com/godot-mobile-plugins/godot-vision/main/addon/src/main/icon.png" width="24"> Godot Vision Plugin
 
-A Godot plugin that provides a unified GDScript interface for **ML Kit face mesh detection** on **Android** and **iOS**. Pass any `Image` to the `Vision` node and receive rich per-face data including 468 3-D landmark points, triangle mesh indices, and named facial contours — all in a single async call.
+A Godot plugin that provides a unified GDScript interface for **face mesh detection** and **hand landmark detection** on **Android** and **iOS**. Pass any `Image` to the `Vision` node and receive rich per-face data including 468 3-D landmark points, triangle mesh indices, and named facial contours, or per-hand data including 21 landmarks and handedness — all in a single async call.
 
 **Key Features:**
 - Detect one or more faces in any `Image` using ML Kit's Face Mesh API; configure the maximum number of faces reported per frame with `set_max_faces()` (iOS) or rely on the SDK default of 5 (Android)
@@ -31,7 +31,9 @@ A Godot plugin that provides a unified GDScript interface for **ML Kit face mesh
 - Access the full **triangle mesh** (indices into the landmark array) for each detected face
 - Query individual **named contours** — face oval, eyes, eyebrows, lips, and nose bridge — via `FaceMeshInfo` constants
 - Built-in **wireframe drawing utilities**: overlay a mesh on an existing image or generate a transparent mesh layer for compositing
-- Typed result and error classes (`FaceScanResult`, `FaceMeshInfo`, `ScanError`) for clean, idiomatic GDScript
+- Detect one or more **hands** with MediaPipe's Hand Landmarker: **21 landmarks** per hand in image and real-world (metre) coordinates, plus **handedness** (left/right) with a confidence score; set the hand limit with `set_max_hands()` on both platforms
+- Built-in **hand skeleton drawing utilities**, mirroring the face mesh ones
+- Typed result and error classes (`FaceScanResult`, `FaceMeshInfo`, `HandScanResult`, `HandInfo`, `ScanError`) for clean, idiomatic GDScript
 
 <br>
 
@@ -170,6 +172,30 @@ func _on_face_mesh_ready(result: FaceScanResult) -> void:
 	$MeshOverlay.texture = ImageTexture.create_from_image(mesh_layer)
 ```
 
+**Detecting hands:**
+```gdscript
+@onready var vision := $Vision
+
+func _ready() -> void:
+	vision.hand_landmarks_ready.connect(_on_hand_landmarks_ready)
+	vision.hand_landmarks_failed.connect(_on_hand_landmarks_failed)
+	vision.set_max_hands(2)  # optional; 2 is the default
+
+func scan(image: Image) -> void:
+	vision.scan_hands(image)
+
+func _on_hand_landmarks_ready(result: HandScanResult) -> void:
+	for hand: HandInfo in result.get_hands():
+		var tip: Vector3 = hand.get_landmark(HandInfo.Landmark.INDEX_FINGER_TIP)
+		print("%s hand, index finger tip at %s" % [hand.get_handedness(), tip])
+	var annotated: Image = Vision.draw_hand_landmarks_on_image(result.get_image().to_image(), result, Color.YELLOW)
+	$TextureRect.texture = ImageTexture.create_from_image(annotated)
+
+func _on_hand_landmarks_failed(error: ScanError) -> void:
+	# NO_CODE_DETECTED when the image contains no hands
+	print("Hand scan failed [%s]: %s" % [error.get_code(), error.get_description()])
+```
+
 **Accessing individual contours:**
 ```gdscript
 func _on_face_mesh_ready(result: FaceScanResult) -> void:
@@ -189,6 +215,8 @@ Register listeners to the following signals of the `Vision` node:
 | :--- | :--- |
 | `face_mesh_ready(result: FaceScanResult)` | Emitted when face mesh detection succeeds. `result` contains the full `ImageInfo` for the processed image and an array of `FaceMeshInfo` objects, one per detected face. |
 | `face_mesh_failed(error: ScanError)` | Emitted when detection fails. `error` contains a `ScanError.Code` enum value and a human-readable description. |
+| `hand_landmarks_ready(result: HandScanResult)` | Emitted when hand landmark detection succeeds. `result` contains the full `ImageInfo` for the processed image and an array of `HandInfo` objects, one per detected hand. |
+| `hand_landmarks_failed(error: ScanError)` | Emitted when hand landmark detection fails, or with `NO_CODE_DETECTED` when the image contains no hands. |
 
 <a name="methods"></a>
 
@@ -200,6 +228,8 @@ Register listeners to the following signals of the `Vision` node:
 | :--- | :--- |
 | `scan_face(a_image: Image) -> void` | Sends `a_image` to the native plugin for ML Kit face mesh detection. The image is automatically converted to `FORMAT_RGBA8` internally. Results are delivered asynchronously via the `face_mesh_ready` or `face_mesh_failed` signals. |
 | `set_max_faces(a_max_faces: int) -> void` | Sets the maximum number of faces the detector will report per frame. Accepts values in `[1, ABSOLUTE_MAX_FACES]`; values outside this range are clamped. Defaults to `DEFAULT_MAX_FACES` (5). **iOS:** fully supported — MediaPipe rebuilds the landmarker immediately with the new limit. **Android:** accepted without error but has no effect; ML Kit's `FaceMeshDetectorOptions.Builder` does not expose a max-faces setting and the SDK default of 5 is always used. The value is persisted and automatically re-applied if the plugin singleton is reconnected after an app-resume. |
+| `scan_hands(a_image: Image) -> void` | Sends `a_image` to the native plugin for MediaPipe hand landmark detection. The image is automatically converted to `FORMAT_RGBA8` internally. Results are delivered asynchronously via the `hand_landmarks_ready` or `hand_landmarks_failed` signals. The hand model is loaded on the first call, so the first result takes longer. |
+| `set_max_hands(a_max_hands: int) -> void` | Sets the maximum number of hands reported per scan, on both Android and iOS. Accepts values in `[1, ABSOLUTE_MAX_HANDS]`; values outside this range are clamped. Defaults to `DEFAULT_MAX_HANDS` (2). Takes effect on the next `scan_hands()` call and is re-applied automatically after an app-resume. |
 
 ### Vision constants
 
@@ -207,6 +237,8 @@ Register listeners to the following signals of the `Vision` node:
 | :--- | :--- | :--- |
 | `DEFAULT_MAX_FACES` | `5` | Default value used by `set_max_faces()` and both native plugins on startup. |
 | `ABSOLUTE_MAX_FACES` | `20` | Hard upper bound accepted by `set_max_faces()`; values above this are clamped. Applies to iOS only (see above). |
+| `DEFAULT_MAX_HANDS` | `2` | Default value used by `set_max_hands()` and both native plugins on startup. |
+| `ABSOLUTE_MAX_HANDS` | `10` | Hard upper bound accepted by `set_max_hands()`; values above this are clamped. |
 
 ### Static drawing utilities
 
@@ -218,6 +250,8 @@ These are pure-GDScript helpers that operate on a `FaceScanResult` returned by t
 | :--- | :--- |
 | `Vision.generate_face_mesh_image(a_result: FaceScanResult, a_width: int, a_height: int, a_color: Color) -> Image` | Creates a new `FORMAT_RGBA8` image of the given dimensions with a fully transparent background, then draws the face mesh wireframe in `a_color`. Use this to composite the mesh as a separate layer on top of your camera frame. |
 | `Vision.draw_face_mesh_on_image(a_original: Image, a_result: FaceScanResult, a_color: Color) -> Image` | Returns a new `FORMAT_RGBA8` copy of `a_original` with the face mesh wireframe painted on top in `a_color`. The original image is not modified. |
+| `Vision.generate_hand_landmarks_image(a_result: HandScanResult, a_width: int, a_height: int, a_color: Color) -> Image` | Creates a new `FORMAT_RGBA8` image of the given dimensions with a fully transparent background, then draws each hand's skeleton (the `HandInfo.CONNECTIONS` lines and a dot on every landmark) in `a_color`. |
+| `Vision.draw_hand_landmarks_on_image(a_original: Image, a_result: HandScanResult, a_color: Color) -> Image` | Returns a new `FORMAT_RGBA8` copy of `a_original` with the hand skeletons painted on top in `a_color`. The original image is not modified. |
 
 <a name="classes"></a>
 
@@ -268,8 +302,42 @@ Encapsulates the mesh data for a single detected face.
 
 ---
 
+### <img src="https://raw.githubusercontent.com/godot-mobile-plugins/godot-vision/main/addon/src/main/icon.png" width="16"> HandScanResult
+Encapsulates the full result of a `scan_hands()` call. Received via the `hand_landmarks_ready` signal.
+
+| Method | Return type | Description |
+| :--- | :--- | :--- |
+| `get_image()` | `ImageInfo` | Returns the full `ImageInfo` for the image that was scanned, or `null` if the result is malformed. |
+| `get_hand_count()` | `int` | Number of hands detected in the image. |
+| `get_hand(a_index: int)` | `HandInfo` | Returns the `HandInfo` at the given index, or `null` if out of range. |
+| `get_hands()` | `Array` | Returns all detected hands as an `Array` of `HandInfo` objects. |
+| `is_valid()` | `bool` | Returns `true` when all required fields are present in the result. |
+| `get_raw_data()` | `Dictionary` | Returns the underlying raw data dictionary. |
+
+---
+
+### <img src="https://raw.githubusercontent.com/godot-mobile-plugins/godot-vision/main/addon/src/main/icon.png" width="16"> HandInfo
+Encapsulates the landmarks of a single detected hand.
+
+| Method | Return type | Description |
+| :--- | :--- | :--- |
+| `get_landmarks()` | `Array` | All 21 landmarks as `Vector3`. `x` and `y` are normalised to [0, 1] by the image width and height; `z` is the depth relative to the wrist (smaller is closer to the camera). |
+| `get_landmark(a_index: int)` | `Vector3` | The landmark at `a_index` (use the `HandInfo.Landmark` enum), or `Vector3.ZERO` if out of range. |
+| `get_world_landmarks()` | `Array` | All 21 landmarks as `Vector3` in real-world coordinates, in metres, with the origin at the hand's approximate geometric centre. |
+| `get_handedness()` | `String` | `"Left"` or `"Right"` (`HANDEDNESS_LEFT` / `HANDEDNESS_RIGHT`). MediaPipe assumes the image is mirrored, as front camera images usually are; for an unmirrored image the label is swapped. |
+| `get_handedness_score()` | `float` | Confidence of `get_handedness()`, in [0, 1]. |
+| `is_left()` / `is_right()` | `bool` | Shorthands for checking `get_handedness()`. |
+| `is_valid()` | `bool` | Returns `true` when landmarks and handedness are present. |
+| `get_raw_data()` | `Dictionary` | Returns the underlying raw data dictionary. |
+
+**`HandInfo.Landmark` enum values** (indices into `get_landmarks()`): `WRIST`, `THUMB_CMC`, `THUMB_MCP`, `THUMB_IP`, `THUMB_TIP`, `INDEX_FINGER_MCP`, `INDEX_FINGER_PIP`, `INDEX_FINGER_DIP`, `INDEX_FINGER_TIP`, `MIDDLE_FINGER_MCP`, `MIDDLE_FINGER_PIP`, `MIDDLE_FINGER_DIP`, `MIDDLE_FINGER_TIP`, `RING_FINGER_MCP`, `RING_FINGER_PIP`, `RING_FINGER_DIP`, `RING_FINGER_TIP`, `PINKY_MCP`, `PINKY_PIP`, `PINKY_DIP`, `PINKY_TIP`.
+
+`HandInfo.CONNECTIONS` lists the 21 landmark index pairs (as `Vector2i`) that make up the hand skeleton.
+
+---
+
 ### <img src="https://raw.githubusercontent.com/godot-mobile-plugins/godot-vision/main/addon/src/main/icon.png" width="16"> ScanError
-Encapsulates error information delivered via the `face_mesh_failed` signal.
+Encapsulates error information delivered via the `face_mesh_failed` and `hand_landmarks_failed` signals.
 
 | Method | Return type | Description |
 | :--- | :--- | :--- |
@@ -282,7 +350,7 @@ Encapsulates error information delivered via the `face_mesh_failed` signal.
 | :--- | :--- |
 | `NONE` | No error. |
 | `INVALID_IMAGE` | The supplied image could not be processed. |
-| `NO_CODE_DETECTED` | No face was detected in the image. |
+| `NO_CODE_DETECTED` | No face (or, for `scan_hands()`, no hand) was detected in the image. |
 | `SCANNER_FAILURE` | The underlying ML Kit scanner returned a failure. |
 | `INTERNAL_ERROR` | An unexpected internal error occurred. |
 
@@ -309,6 +377,7 @@ Wraps a Godot `Image` as a serialisable dictionary for transfer to the native pl
 ### Android
 - Download Android export template and enable gradle build from export settings
 - The face mesh detector uses [ML Kit Face Mesh Detection](https://developers.google.com/ml-kit/vision/face-mesh-detection/android). The underlying `FaceMeshDetectorOptions.Builder` does not expose a max-faces setting; the SDK default of **5 faces** is always used regardless of any `set_max_faces()` call.
+- The hand landmark detector uses [MediaPipe Hand Landmarker](https://ai.google.dev/edge/mediapipe/solutions/vision/hand_landmarker/android). Its model (`hand_landmarker.task`, about 7.5 MB) is packaged in the plugin's AAR. Detection runs on a background thread, so it does not block the game loop.
 - **Troubleshooting:**
 - Logs: `adb logcat | grep 'godot'` (Linux), `adb.exe logcat | select-string "godot"` (Windows)
 - You may find the following resources helpful:
@@ -320,6 +389,7 @@ Wraps a Godot `Image` as a serialisable dictionary for transfer to the native pl
 ### iOS
 - Follow instructions on [Exporting for iOS](https://docs.godotengine.org/en/stable/tutorials/export/exporting_for_ios.html)
 - The face mesh detector uses [MediaPipe Tasks Vision](https://ai.google.dev/edge/mediapipe/solutions/vision/face_landmarker/ios). The maximum number of faces is fully configurable via `set_max_faces()` at any time; the default is **5** and the hard ceiling is **20**.
+- The hand landmark detector uses [MediaPipe Hand Landmarker](https://ai.google.dev/edge/mediapipe/solutions/vision/hand_landmarker/ios). Its model is exported from `res://assets/VisionPlugin/hand_landmarker.task` into the app bundle, next to the face model.
 - View XCode logs while running the game for troubleshooting.
 - See [Godot iOS Export Troubleshooting](https://docs.godotengine.org/en/stable/tutorials/export/exporting_for_ios.html#troubleshooting).
 

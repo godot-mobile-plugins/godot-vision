@@ -52,6 +52,28 @@ final class MockFaceDelegate: NSObject, VisionSwiftBridgeDelegate {
 		failureExpectation?.fulfill()
 	}
 
+	// Hand callbacks, recorded separately from the face ones.
+	private(set) var lastHandResult: NSDictionary?
+	private(set) var lastHandError: NSDictionary?
+	private(set) var handSuccessCallCount = 0
+	private(set) var handFailureCallCount = 0
+	var handSuccessExpectation: XCTestExpectation?
+	var handFailureExpectation: XCTestExpectation?
+	var onHandSuccess: ((NSDictionary) -> Void)?
+
+	func handLandmarksReady(result: NSDictionary) {
+		lastHandResult = result
+		handSuccessCallCount += 1
+		onHandSuccess?(result)
+		handSuccessExpectation?.fulfill()
+	}
+
+	func handLandmarksFailed(error: NSDictionary) {
+		lastHandError = error
+		handFailureCallCount += 1
+		handFailureExpectation?.fulfill()
+	}
+
 	// Convenience: assert that exactly one failure was received and return the
 	// error code as an Int.
 	func assertSingleFailureCode(
@@ -84,6 +106,34 @@ final class MockFaceLandmarker: FaceDetecting {
 	private(set) var detectCallCount = 0
 
 	func detect(image uiImage: UIImage) -> Result<[FaceLandmarkerService.DetectedFace], ScanError> {
+		detectCallCount += 1
+		receivedImages.append(uiImage)
+		return stubbedResult
+	}
+}
+
+// ---------------------------------------------------------------------------
+// MARK: - MockHandLandmarker
+// ---------------------------------------------------------------------------
+
+/// Configurable stub for HandDetecting, injected through
+/// VisionSwiftBridge.handLandmarkerFactory.
+final class MockHandLandmarker: HandDetecting {
+
+	/// The hand limit the factory created this mock with.
+	let numHands: Int
+
+	/// The value that detect(image:) returns.
+	var stubbedResult: Result<[HandLandmarkerService.DetectedHand], ScanError> = .success([])
+
+	private(set) var receivedImages: [UIImage] = []
+	private(set) var detectCallCount = 0
+
+	init(numHands: Int) {
+		self.numHands = numHands
+	}
+
+	func detect(image uiImage: UIImage) -> Result<[HandLandmarkerService.DetectedHand], ScanError> {
 		detectCallCount += 1
 		receivedImages.append(uiImage)
 		return stubbedResult

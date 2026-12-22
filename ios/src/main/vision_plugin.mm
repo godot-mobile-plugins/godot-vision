@@ -17,6 +17,8 @@
 // ---------------------------------------------------------------------------
 const char *FACE_MESH_READY_SIGNAL_NAME = "face_mesh_ready";
 const char *FACE_MESH_FAILED_SIGNAL_NAME = "face_mesh_failed";
+const char *HAND_LANDMARKS_READY_SIGNAL_NAME = "hand_landmarks_ready";
+const char *HAND_LANDMARKS_FAILED_SIGNAL_NAME = "hand_landmarks_failed";
 
 // ---------------------------------------------------------------------------
 // FaceMeshCallbackHandler
@@ -45,6 +47,20 @@ const char *FACE_MESH_FAILED_SIGNAL_NAME = "face_mesh_failed";
 	}
 }
 
+- (void)handLandmarksReadyWithResult:(NSDictionary *)result {
+	os_log_debug(vision_log, "FaceMeshCallbackHandler: handLandmarksReady");
+	if (VisionPlugin::get_singleton()) {
+		VisionPlugin::get_singleton()->on_hand_landmarks_ready(result);
+	}
+}
+
+- (void)handLandmarksFailedWithError:(NSDictionary *)error {
+	os_log_debug(vision_log, "FaceMeshCallbackHandler: handLandmarksFailed");
+	if (VisionPlugin::get_singleton()) {
+		VisionPlugin::get_singleton()->on_hand_landmarks_failed(error);
+	}
+}
+
 @end
 
 // ---------------------------------------------------------------------------
@@ -63,10 +79,14 @@ void VisionPlugin::_bind_methods() {
 	// Methods
 	ClassDB::bind_method(D_METHOD("scan_face", "image_dict"), &VisionPlugin::scan_face);
 	ClassDB::bind_method(D_METHOD("set_max_faces", "max_faces"), &VisionPlugin::set_max_faces);
+	ClassDB::bind_method(D_METHOD("scan_hands", "image_dict"), &VisionPlugin::scan_hands);
+	ClassDB::bind_method(D_METHOD("set_max_hands", "max_hands"), &VisionPlugin::set_max_hands);
 
 	// Signals
 	ADD_SIGNAL(MethodInfo(String(FACE_MESH_READY_SIGNAL_NAME), PropertyInfo(Variant::DICTIONARY, "result")));
 	ADD_SIGNAL(MethodInfo(String(FACE_MESH_FAILED_SIGNAL_NAME), PropertyInfo(Variant::DICTIONARY, "error")));
+	ADD_SIGNAL(MethodInfo(String(HAND_LANDMARKS_READY_SIGNAL_NAME), PropertyInfo(Variant::DICTIONARY, "result")));
+	ADD_SIGNAL(MethodInfo(String(HAND_LANDMARKS_FAILED_SIGNAL_NAME), PropertyInfo(Variant::DICTIONARY, "error")));
 }
 
 // ---------------------------------------------------------------------------
@@ -89,32 +109,23 @@ void VisionPlugin::set_max_faces(int max_faces) {
 }
 
 // ---------------------------------------------------------------------------
-// scan_face
+// parse_image_dict
 //
-// Entry point from GDScript.  Validates the incoming dictionary, builds a
-// full imageInfo NSDictionary from all fields present in the Godot image
-// dict (buffer, width, height, format, has_mipmaps), and delegates the
-// actual MediaPipe work to the Swift bridge together with the imageInfo so
-// that the result can carry a complete ImageInfo back to GDScript.
+// Validates the Godot image dictionary passed to scan_face() / scan_hands()
+// and builds the NSData buffer plus a full imageInfo NSDictionary from all
+// fields present in it (buffer, width, height, format, has_mipmaps), so that
+// the result can carry a complete ImageInfo back to GDScript.
+//
+// Returns nil on success, otherwise the error dictionary to emit.
 // ---------------------------------------------------------------------------
-void VisionPlugin::scan_face(Dictionary image_dict) {
-	os_log_debug(vision_log, "VisionPlugin::scan_face()");
-
-	if (swiftBridge == nil) {
-		os_log_error(vision_log, "VisionPlugin: swiftBridge is nil - not initialised");
-		NSDictionary *err = @{@"code" : @(4 /* INTERNAL_ERROR */), @"description" : @"Swift bridge not initialised"};
-		on_face_mesh_failed(err);
-		return;
-	}
-
+NSDictionary *VisionPlugin::parse_image_dict(
+		Dictionary image_dict, NSData **out_buffer, NSDictionary **out_image_info, int *out_width, int *out_height) {
 	// ---- Extract buffer ---------------------------------------------------
 	// Godot PackedByteArray is passed through the ObjC bridge as a raw
 	// PackedByteArray Variant.  On iOS it arrives as a PACKED_BYTE_ARRAY.
 	Variant buf_var = image_dict["buffer"];
 	if (buf_var.get_type() != Variant::PACKED_BYTE_ARRAY) {
-		NSDictionary *err = @{@"code" : @(1 /* INVALID_IMAGE */), @"description" : @"buffer key missing or wrong type"};
-		on_face_mesh_failed(err);
-		return;
+		return @{@"code" : @(1 /* INVALID_IMAGE */), @"description" : @"buffer key missing or wrong type"};
 	}
 	PackedByteArray pba = buf_var;
 	const uint8_t *bytes = pba.ptr();
@@ -125,17 +136,13 @@ void VisionPlugin::scan_face(Dictionary image_dict) {
 	int height = (int)(int64_t)image_dict["height"];
 
 	if (width <= 0 || height <= 0 || byte_count <= 0) {
-		NSDictionary *err =
-				@{@"code" : @(1 /* INVALID_IMAGE */),
-					@"description" : @"Invalid image dimensions or empty buffer"};
-		on_face_mesh_failed(err);
-		return;
+		return @{@"code" : @(1 /* INVALID_IMAGE */), @"description" : @"Invalid image dimensions or empty buffer"};
 	}
 
 	// ---- Extract optional fields -----------------------------------------
-	// format defaults to 4 (Godot Image.FORMAT_RGBA8); scan_face() in Vision.gd
-	// always converts to RGBA8 before calling the plugin, but we store the
-	// actual value from the dict so round-tripping through ImageInfo is exact.
+	// format defaults to 4 (Godot Image.FORMAT_RGBA8); Vision.gd always
+	// converts to RGBA8 before calling the plugin, but we store the actual
+	// value from the dict so round-tripping through ImageInfo is exact.
 	int format = 4; // Image.FORMAT_RGBA8
 	Variant fmt_var = image_dict["format"];
 	if (fmt_var.get_type() == Variant::INT) {
@@ -151,18 +158,97 @@ void VisionPlugin::scan_face(Dictionary image_dict) {
 	// Wrap the raw bytes in NSData (copy so the PackedByteArray can be freed).
 	NSData *bufferData = [NSData dataWithBytes:bytes length:(NSUInteger)byte_count];
 
-	// ---- Build the imageInfo NSDictionary ---------------------------------
 	// This mirrors the GDScript ImageInfo dictionary layout so GDScript can
 	// reconstruct an ImageInfo object from result.get_image().get_raw_data().
-	NSDictionary *imageInfoDict = @{
+	*out_image_info = @{
 		@"buffer" : bufferData,
 		@"width" : @(width),
 		@"height" : @(height),
 		@"format" : @(format),
 		@"has_mipmaps" : @(has_mipmaps ? 1 : 0)
 	};
+	*out_buffer = bufferData;
+	*out_width = width;
+	*out_height = height;
+	return nil;
+}
+
+// ---------------------------------------------------------------------------
+// scan_face
+//
+// Entry point from GDScript.  Validates the incoming dictionary and
+// delegates the actual MediaPipe work to the Swift bridge.
+// ---------------------------------------------------------------------------
+void VisionPlugin::scan_face(Dictionary image_dict) {
+	os_log_debug(vision_log, "VisionPlugin::scan_face()");
+
+	if (swiftBridge == nil) {
+		os_log_error(vision_log, "VisionPlugin: swiftBridge is nil - not initialised");
+		NSDictionary *err = @{@"code" : @(4 /* INTERNAL_ERROR */), @"description" : @"Swift bridge not initialised"};
+		on_face_mesh_failed(err);
+		return;
+	}
+
+	NSData *bufferData = nil;
+	NSDictionary *imageInfoDict = nil;
+	int width = 0;
+	int height = 0;
+	NSDictionary *err = parse_image_dict(image_dict, &bufferData, &imageInfoDict, &width, &height);
+	if (err != nil) {
+		on_face_mesh_failed(err);
+		return;
+	}
 
 	[swiftBridge scanFaceWithBuffer:bufferData imageInfo:imageInfoDict width:(NSInteger)width height:(NSInteger)height];
+}
+
+// ---------------------------------------------------------------------------
+// set_max_hands
+//
+// Forwards to VisionSwiftBridge.setMaxHands(_:), which clamps the value to
+// [1, 10]; the hand service is rebuilt on the next scan_hands().
+// ---------------------------------------------------------------------------
+void VisionPlugin::set_max_hands(int max_hands) {
+	os_log_debug(vision_log, "VisionPlugin::set_max_hands(%d)", max_hands);
+
+	if (swiftBridge == nil) {
+		os_log_error(vision_log, "VisionPlugin: swiftBridge is nil - not initialised");
+		return;
+	}
+
+	[swiftBridge setMaxHands:(NSInteger)max_hands];
+}
+
+// ---------------------------------------------------------------------------
+// scan_hands
+//
+// Entry point from GDScript.  Same input as scan_face(); emits
+// hand_landmarks_ready or hand_landmarks_failed.
+// ---------------------------------------------------------------------------
+void VisionPlugin::scan_hands(Dictionary image_dict) {
+	os_log_debug(vision_log, "VisionPlugin::scan_hands()");
+
+	if (swiftBridge == nil) {
+		os_log_error(vision_log, "VisionPlugin: swiftBridge is nil - not initialised");
+		NSDictionary *err = @{@"code" : @(4 /* INTERNAL_ERROR */), @"description" : @"Swift bridge not initialised"};
+		on_hand_landmarks_failed(err);
+		return;
+	}
+
+	NSData *bufferData = nil;
+	NSDictionary *imageInfoDict = nil;
+	int width = 0;
+	int height = 0;
+	NSDictionary *err = parse_image_dict(image_dict, &bufferData, &imageInfoDict, &width, &height);
+	if (err != nil) {
+		on_hand_landmarks_failed(err);
+		return;
+	}
+
+	[swiftBridge scanHandsWithBuffer:bufferData
+						   imageInfo:imageInfoDict
+							   width:(NSInteger)width
+							  height:(NSInteger)height];
 }
 
 // ---------------------------------------------------------------------------
@@ -180,6 +266,16 @@ void VisionPlugin::on_face_mesh_ready(NSDictionary *result_ns) {
 void VisionPlugin::on_face_mesh_failed(NSDictionary *error_ns) {
 	Dictionary error = ns_dict_to_godot(error_ns);
 	emit_signal(String(FACE_MESH_FAILED_SIGNAL_NAME), error);
+}
+
+void VisionPlugin::on_hand_landmarks_ready(NSDictionary *result_ns) {
+	Dictionary result = ns_dict_to_godot(result_ns);
+	emit_signal(String(HAND_LANDMARKS_READY_SIGNAL_NAME), result);
+}
+
+void VisionPlugin::on_hand_landmarks_failed(NSDictionary *error_ns) {
+	Dictionary error = ns_dict_to_godot(error_ns);
+	emit_signal(String(HAND_LANDMARKS_FAILED_SIGNAL_NAME), error);
 }
 
 // ---------------------------------------------------------------------------

@@ -25,6 +25,8 @@
 	native <methods>;
 }
 
-# TODO: Add keep rules for third-party libraries this plugin uses via reflection
-# (e.g. Gson/Moshi models, service loaders, Kotlin serialization), for example:
-# -keep class com.example.sdk.model.** { *; }
+# MediaPipe Tasks (hand landmarker) ships no consumer rules of its own. Its native code calls
+# back into the Java framework classes by name and parses lite protobuf messages reflectively.
+-keep class com.google.mediapipe.** { *; }
+-keep class * extends com.google.protobuf.GeneratedMessageLite { *; }
+-dontwarn com.google.mediapipe.**

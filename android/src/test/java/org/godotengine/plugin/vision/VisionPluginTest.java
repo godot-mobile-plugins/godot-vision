@@ -94,9 +94,9 @@ class VisionPluginTest {
 		}
 
 		@Test
-		@DisplayName("exactly two signals are declared")
-		void exactlyTwoSignals() {
-			assertEquals(2, plugin.getPluginSignals().size());
+		@DisplayName("exactly four signals are declared (face and hand, ready and failed)")
+		void exactlyFourSignals() {
+			assertEquals(4, plugin.getPluginSignals().size());
 		}
 	}
 

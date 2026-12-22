@@ -32,6 +32,13 @@
 		074B0DA12F9325E700302C99 /* FaceScanResult.swift in Sources */ = {isa = PBXBuildFile; fileRef = 074B0D8D2F9325E700302C99 /* FaceScanResult.swift */; };
 		074B0DA22F9325E700302C99 /* ImageInfo.swift in Sources */ = {isa = PBXBuildFile; fileRef = 074B0D8E2F9325E700302C99 /* ImageInfo.swift */; };
 		07F78B652F98BCC50043D588 /* godot_stubs.mm in Sources */ = {isa = PBXBuildFile; fileRef = 07F78B642F98BCBC0043D588 /* godot_stubs.mm */; };
+		A11D00012FA0000000C0DE01 /* HandLandmarker.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11D00012FA0000000C0DE00 /* HandLandmarker.swift */; };
+		A11D00022FA0000000C0DE01 /* HandInfo.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11D00022FA0000000C0DE00 /* HandInfo.swift */; };
+		A11D00032FA0000000C0DE01 /* HandScanResult.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11D00032FA0000000C0DE00 /* HandScanResult.swift */; };
+		A11D00042FA0000000C0DE01 /* HandInfoTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11D00042FA0000000C0DE00 /* HandInfoTests.swift */; };
+		A11D00052FA0000000C0DE01 /* HandScanResultTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11D00052FA0000000C0DE00 /* HandScanResultTests.swift */; };
+		A11D00062FA0000000C0DE01 /* HandLandmarkerServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11D00062FA0000000C0DE00 /* HandLandmarkerServiceTests.swift */; };
+		A11D00072FA0000000C0DE01 /* VisionSwiftBridgeHandTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11D00072FA0000000C0DE00 /* VisionSwiftBridgeHandTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -75,6 +82,13 @@
 		074B0D972F9325E700302C99 /* VisionSwiftBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VisionSwiftBridge.swift; sourceTree = "<group>"; };
 		07F78B642F98BCBC0043D588 /* godot_stubs.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = godot_stubs.mm; sourceTree = "<group>"; };
 		90CAAA9424E71FF10013969F /* libvision_plugin.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = libvision_plugin.a; sourceTree = BUILT_PRODUCTS_DIR; };
+		A11D00012FA0000000C0DE00 /* HandLandmarker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HandLandmarker.swift; sourceTree = "<group>"; };
+		A11D00022FA0000000C0DE00 /* HandInfo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HandInfo.swift; sourceTree = "<group>"; };
+		A11D00032FA0000000C0DE00 /* HandScanResult.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HandScanResult.swift; sourceTree = "<group>"; };
+		A11D00042FA0000000C0DE00 /* HandInfoTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HandInfoTests.swift; sourceTree = "<group>"; };
+		A11D00052FA0000000C0DE00 /* HandScanResultTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HandScanResultTests.swift; sourceTree = "<group>"; };
+		A11D00062FA0000000C0DE00 /* HandLandmarkerServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HandLandmarkerServiceTests.swift; sourceTree = "<group>"; };
+		A11D00072FA0000000C0DE00 /* VisionSwiftBridgeHandTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VisionSwiftBridgeHandTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -116,8 +130,12 @@
 				074931A42F984F020028C400 /* FaceMeshConstantsTests.swift */,
 				074931A52F984F020028C400 /* FaceMeshInfoTests.swift */,
 				074931A62F984F020028C400 /* FaceScanResultTests.swift */,
+				A11D00042FA0000000C0DE00 /* HandInfoTests.swift */,
+				A11D00062FA0000000C0DE00 /* HandLandmarkerServiceTests.swift */,
+				A11D00052FA0000000C0DE00 /* HandScanResultTests.swift */,
 				074931A72F984F020028C400 /* ImageInfoTests.swift */,
 				074931A82F984F020028C400 /* ScanErrorTests.swift */,
+				A11D00072FA0000000C0DE00 /* VisionSwiftBridgeHandTests.swift */,
 				074931A92F984F020028C400 /* VisionSwiftBridgeTests.swift */,
 			);
 			path = unit;
@@ -149,6 +167,9 @@
 				074B0D8B2F9325E700302C99 /* FaceMeshConstants.swift */,
 				074B0D8C2F9325E700302C99 /* FaceMeshInfo.swift */,
 				074B0D8D2F9325E700302C99 /* FaceScanResult.swift */,
+				A11D00022FA0000000C0DE00 /* HandInfo.swift */,
+				A11D00012FA0000000C0DE00 /* HandLandmarker.swift */,
+				A11D00032FA0000000C0DE00 /* HandScanResult.swift */,
 				074B0D8E2F9325E700302C99 /* ImageInfo.swift */,
 				074B0D8F2F9325E700302C99 /* ScanError.swift */,
 				074B0D902F9325E700302C99 /* vision_logger.h */,
@@ -299,6 +320,10 @@
 				074931B22F984F020028C400 /* FaceLandmarkerServiceTests.swift in Sources */,
 				074931B32F984F020028C400 /* FaceMeshConstantsTests.swift in Sources */,
 				074931B42F984F020028C400 /* TestFixtures.swift in Sources */,
+				A11D00042FA0000000C0DE01 /* HandInfoTests.swift in Sources */,
+				A11D00052FA0000000C0DE01 /* HandScanResultTests.swift in Sources */,
+				A11D00062FA0000000C0DE01 /* HandLandmarkerServiceTests.swift in Sources */,
+				A11D00072FA0000000C0DE01 /* VisionSwiftBridgeHandTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -317,6 +342,9 @@
 				074B0DA12F9325E700302C99 /* FaceScanResult.swift in Sources */,
 				074B0DA22F9325E700302C99 /* ImageInfo.swift in Sources */,
 				074931B72F984F420028C400 /* FaceDetecting.swift in Sources */,
+				A11D00012FA0000000C0DE01 /* HandLandmarker.swift in Sources */,
+				A11D00022FA0000000C0DE01 /* HandInfo.swift in Sources */,
+				A11D00032FA0000000C0DE01 /* HandScanResult.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
