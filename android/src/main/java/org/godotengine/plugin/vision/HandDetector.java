@@ -6,6 +6,7 @@ package org.godotengine.plugin.vision;
 
 import android.graphics.Bitmap;
 
+import java.nio.ByteBuffer;
 import java.util.List;
 
 import org.godotengine.plugin.vision.model.HandInfo;
@@ -25,8 +26,8 @@ interface HandDetector {
 	/** Releases the detector's native resources. */
 	void close();
 
-	/** Creates a detector that reports at most {@code maxHands} hands. */
+	/** Creates a detector that reports at most {@code maxHands} hands, from the model file contents. */
 	interface Factory {
-		HandDetector create(int maxHands) throws Exception;
+		HandDetector create(int maxHands, ByteBuffer model) throws Exception;
 	}
 }

@@ -119,6 +119,26 @@ final class VisionSwiftBridgeTests: XCTestCase {
 		delegate.assertSingleFailureCode(.internalError)
 	}
 
+	func testMissingFaceModelReportsFaceMeshNotExported() {
+		guard Bundle.main.url(forResource: "face_landmarker", withExtension: "task") == nil
+		else { return }
+
+		let bridge = VisionSwiftBridge()
+		bridge.initialize()
+		let delegate = MockFaceDelegate()
+		bridge.delegate = delegate
+
+		let exp = expectation(description: "not-exported failure")
+		delegate.failureExpectation = exp
+		bridge.scanFace(buffer: makeBuffer(width: 4, height: 4),
+					imageInfo: makeImageInfo(width: 4, height: 4),
+					width: 4, height: 4)
+		wait(for: [exp], timeout: kTimeout)
+
+		delegate.assertSingleFailureCode(.internalError)
+		XCTAssertEqual(delegate.lastError?["description"] as? String, VisionSwiftBridge.faceMeshNotExported)
+	}
+
 	func testInitializeReportsInitialisationErrorInDescription() {
 		guard Bundle.main.url(forResource: "face_landmarker", withExtension: "task") == nil
 		else { return }

@@ -168,6 +168,9 @@ final class VisionSwiftBridgeHandTests: XCTestCase {
 							imageInfo: imageInfo(width: 8, height: 8), width: 8, height: 8)
 		wait(for: [exp], timeout: kTimeout)
 		XCTAssertEqual(lastHandErrorCode, ScanError.Code.internalError.rawValue)
+		XCTAssertEqual(delegate.lastHandError?["description"] as? String,
+					VisionSwiftBridge.handLandmarksNotExported,
+					"a missing model means the feature was not exported")
 	}
 
 	func testScanAfterShutdownRecreatesTheService() {

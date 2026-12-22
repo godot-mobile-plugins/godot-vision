@@ -14,6 +14,7 @@ import com.google.mediapipe.tasks.vision.core.RunningMode;
 import com.google.mediapipe.tasks.vision.handlandmarker.HandLandmarker;
 import com.google.mediapipe.tasks.vision.handlandmarker.HandLandmarkerResult;
 
+import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -22,17 +23,15 @@ import org.godotengine.plugin.vision.model.HandInfo;
 /**
  * {@link HandDetector} backed by MediaPipe Tasks Vision's HandLandmarker, in IMAGE running mode.
  *
- * <p>The model, {@value #MODEL_ASSET_PATH}, is packaged in the plugin AAR's assets (see
- * android/model-assets.gradle.kts).
+ * <p>The model comes from the Godot project (res://assets/VisionPlugin/hand_landmarker.task),
+ * passed in by Vision.gd through VisionPlugin.load_hand_model().
  */
 final class MediaPipeHandDetector implements HandDetector {
-	static final String MODEL_ASSET_PATH = "hand_landmarker.task";
-
 	private final HandLandmarker handLandmarker;
 
-	MediaPipeHandDetector(Context context, int maxHands) {
+	MediaPipeHandDetector(Context context, int maxHands, ByteBuffer model) {
 		BaseOptions baseOptions = BaseOptions.builder()
-				.setModelAssetPath(MODEL_ASSET_PATH)
+				.setModelAssetBuffer(model)
 				.build();
 
 		HandLandmarker.HandLandmarkerOptions options = HandLandmarker.HandLandmarkerOptions.builder()
