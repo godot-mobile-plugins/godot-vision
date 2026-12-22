@@ -4,7 +4,13 @@
 
 tasks {
     val repositoryRootDir: String by project.extra
-    val pluginName: String by project.extra
+    // Applied scripts can't see build-logic's loadPluginConfig(), so derive the plugin name
+    // (pluginNodeName + "Plugin") from config/plugin.properties directly.
+    val pluginName =
+        java.util
+            .Properties()
+            .apply { file("$repositoryRootDir/common/config/plugin.properties").reader().use { load(it) } }
+            .getProperty("pluginNodeName") + "Plugin"
 
     register<Delete>("cleanModelAssets") {
         val targetDir = file("$repositoryRootDir/common/build/plugin/ios/assets/$pluginName")

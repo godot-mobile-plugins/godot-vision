@@ -13,6 +13,14 @@
 
 <br>
 
+<table>
+	<tr>
+		<td width="99999" align="center">Development of this project is entirely funded by the community. <b><a href="https://github.com/sponsors/cengiz-pz">Consider donating to support!</a></b></td>
+	</tr>
+</table>
+
+<br>
+
 # <img src="https://raw.githubusercontent.com/godot-mobile-plugins/godot-vision/main/addon/src/main/icon.png" width="24"> Godot Vision Plugin
 
 A Godot plugin that provides a unified GDScript interface for **ML Kit face mesh detection** on **Android** and **iOS**. Pass any `Image` to the `Vision` node and receive rich per-face data including 468 3-D landmark points, triangle mesh indices, and named facial contours — all in a single async call.
@@ -352,7 +360,7 @@ Wraps a Godot `Image` as a serialisable dictionary for transfer to the native pl
 
 Developed by [Cengiz](https://github.com/cengiz-pz)
 
-Based on [Godot Mobile Plugin Template v7](https://github.com/godot-mobile-plugins/godot-plugin-template/tree/v7)
+Based on [Godot Mobile Plugin Template v9](https://github.com/godot-mobile-plugins/godot-plugin-template/tree/v9)
 
 Original repository: [Godot Vision Plugin](https://github.com/godot-mobile-plugins/godot-vision)
 

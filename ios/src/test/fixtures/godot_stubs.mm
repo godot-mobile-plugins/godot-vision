@@ -15,6 +15,10 @@ void godot_apple_embedded_plugins_deinitialize(void) {}
 // SDL stubs - Godot's iOS glue pulls these in on simulator builds.
 // SDL_Is* are plain C functions, so extern "C" is correct here.
 extern "C" {
-    int SDL_IsAppleTV(void) { return 0; }
-    int SDL_IsIPad(void)    { return 0; }
+int SDL_IsAppleTV(void) {
+	return 0;
+}
+int SDL_IsIPad(void) {
+	return 0;
+}
 }
