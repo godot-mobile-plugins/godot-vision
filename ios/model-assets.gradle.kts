@@ -58,6 +58,21 @@ gradle.projectsEvaluated {
         finalizedBy(project(":ios").tasks.named("copyModelAssets"))
     }
 
+    // copyiOSBuildArtifacts syncs the plugin's ios directory, deleting every file it did not copy
+    // itself, so it must keep the models that copyModelAssets puts there
+    project(":ios").tasks.named<Sync>("copyiOSBuildArtifacts").configure {
+        preserve { include("assets/**") }
+    }
+
+    listOf(
+        project(":ios").tasks.named("createiOSArchive"),
+        rootProject.tasks.named("createMultiArchive"),
+    ).forEach { provider ->
+        provider.configure {
+            dependsOn(project(":ios").tasks.named("copyModelAssets"))
+        }
+    }
+
     project(":ios").tasks.named("installToDemoiOS").configure {
         finalizedBy("installModelAssetsToDemo")
     }
