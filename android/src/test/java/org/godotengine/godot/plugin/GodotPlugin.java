@@ -59,6 +59,11 @@ public abstract class GodotPlugin {
 		return null;
 	}
 
+	/** The real GodotPlugin returns the host activity; tests have none. */
+	protected Activity getActivity() {
+		return null;
+	}
+
 	public void onGodotSetupCompleted() { /* default: no-op */
 	}
 

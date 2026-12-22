@@ -20,6 +20,8 @@
 // ---------------------------------------------------------------------------
 extern const char *FACE_MESH_READY_SIGNAL_NAME;
 extern const char *FACE_MESH_FAILED_SIGNAL_NAME;
+extern const char *HAND_LANDMARKS_READY_SIGNAL_NAME;
+extern const char *HAND_LANDMARKS_FAILED_SIGNAL_NAME;
 
 // ---------------------------------------------------------------------------
 // VisionPlugin
@@ -72,6 +74,22 @@ extern const char *FACE_MESH_FAILED_SIGNAL_NAME;
 //       var vision = Engine.get_singleton("VisionPlugin")
 //       vision.set_max_faces(10)
 //       vision.scan_face(image_info)
+//
+//   scan_hands(image_info: Dictionary)
+//     Triggers asynchronous hand landmark detection (MediaPipe Hand
+//     Landmarker).  Same input as scan_face().  Emits one of:
+//       hand_landmarks_ready(result: Dictionary)
+//         { "image": {…}, "hands": [ { "landmarks": [[x,y,z], …],   // 21
+//                                      "world_landmarks": [[x,y,z], …],
+//                                      "handedness": "Left" | "Right",
+//                                      "handedness_score": float }, … ] }
+//       hand_landmarks_failed(error: Dictionary)
+//         { "code": int, "description": String }
+//     The hand model is loaded on the first call.
+//
+//   set_max_hands(max_hands: int)
+//     Maximum number of hands reported per scan, clamped to [1, 10].
+//     Defaults to 2.  Takes effect on the next scan_hands().
 // ---------------------------------------------------------------------------
 //
 // Notes for plugin authors targeting Godot 4.8+:
@@ -99,6 +117,11 @@ private:
 	static Dictionary ns_dict_to_godot(NSDictionary *nsDict);
 	static Array ns_array_to_godot(NSArray *nsArray);
 
+	// Validates a Godot image dict and converts it for the Swift bridge.
+	// Returns nil on success, otherwise the error dictionary to emit.
+	static NSDictionary *parse_image_dict(
+			Dictionary image_dict, NSData **out_buffer, NSDictionary **out_image_info, int *out_width, int *out_height);
+
 public:
 	// Called from GDScript: plugin.scan_face(image_info_dict)
 	void scan_face(Dictionary image_dict);
@@ -108,9 +131,17 @@ public:
 	// FaceLandmarkerService with the updated numFaces parameter.
 	void set_max_faces(int max_faces);
 
+	// Called from GDScript: plugin.scan_hands(image_info_dict)
+	void scan_hands(Dictionary image_dict);
+
+	// Called from GDScript: plugin.set_max_hands(n)
+	void set_max_hands(int max_hands);
+
 	// Called by the ObjC callback shim after the Swift bridge resolves.
 	void on_face_mesh_ready(NSDictionary *result_ns);
 	void on_face_mesh_failed(NSDictionary *error_ns);
+	void on_hand_landmarks_ready(NSDictionary *result_ns);
+	void on_hand_landmarks_failed(NSDictionary *error_ns);
 
 	// Singleton accessor used by the ObjC callback shim.
 	static VisionPlugin *get_singleton() { return instance; }

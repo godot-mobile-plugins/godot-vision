@@ -36,6 +36,14 @@ import UIKit        // UIImage - needed for image construction
 	/// Called when face-mesh detection fails.  The dictionary contains
 	///   { "code": Int, "description": String }
 	func faceMeshFailed(error: NSDictionary)
+
+	/// Called when hand landmark detection succeeds.  The dictionary layout
+	/// matches HandScanResult.buildNSDictionary().
+	func handLandmarksReady(result: NSDictionary)
+
+	/// Called when hand landmark detection fails or finds no hands.  The
+	/// dictionary contains { "code": Int, "description": String }
+	func handLandmarksFailed(error: NSDictionary)
 }
 
 // ---------------------------------------------------------------------------
@@ -63,6 +71,24 @@ public class VisionSwiftBridge: NSObject {
 	private var initializationError: Error?
 	private let processingQueue = DispatchQueue(
 		label: "org.godotengine.plugin.vision.facemesh",
+		qos: .userInitiated)
+
+	// -- Hand landmarker -------------------------------------------------------
+	//
+	// The hand service is created on the first scanHands() call, so apps that
+	// only scan faces never load the hand model.  All hand state below is only
+	// read and written on handQueue, which also runs detection.
+
+	/// Creates the hand detector for a given hand limit.  Internal so tests can
+	/// inject a mock; set it before the first scanHands() call.
+	var handLandmarkerFactory: (Int) throws -> any HandDetecting = { numHands in
+		try HandLandmarkerService(numHands: numHands)
+	}
+	private var handLandmarkerService: (any HandDetecting)?
+	private var handServiceMaxHands = 0
+	private var maxHands = HandLandmarkerService.defaultMaxHands
+	private let handQueue = DispatchQueue(
+		label: "org.godotengine.plugin.vision.hands",
 		qos: .userInitiated)
 
 	// -----------------------------------------------------------------------
@@ -115,6 +141,40 @@ public class VisionSwiftBridge: NSObject {
 	// -----------------------------------------------------------------------
 	@objc public func shutdown() {
 		landmarkerService = nil
+		// After any queued hand scans.
+		handQueue.async { [self] in
+			handLandmarkerService = nil
+		}
+	}
+
+	// -----------------------------------------------------------------------
+	// setMaxHands(_:)
+	//
+	// Sets the maximum number of hands reported per scan, clamped to
+	// [1, HandLandmarkerService.absoluteMaxHands].  The hand service is
+	// rebuilt with the new limit on the next scanHands() call.
+	// -----------------------------------------------------------------------
+	@objc public func setMaxHands(_ value: Int) {
+		let clamped = HandLandmarkerService.clamp(value)
+		handQueue.async { [weak self] in
+			self?.maxHands = clamped
+		}
+	}
+
+	// -----------------------------------------------------------------------
+	// scanHands(buffer:imageInfo:width:height:)
+	//
+	// Entry point from VisionPlugin::scan_hands().  Takes the same arguments
+	// as scanFace().  Detection runs on handQueue; the delegate is called back
+	// on the main thread.
+	// -----------------------------------------------------------------------
+	@objc public func scanHands(buffer: NSData, imageInfo: NSDictionary, width: Int, height: Int) {
+		// Copy NSData to a Swift-owned value before hopping threads.
+		let data = Data(referencing: buffer)
+
+		handQueue.async { [weak self] in
+			self?.processHands(imageData: data, imageInfo: imageInfo, width: width, height: height)
+		}
 	}
 
 	// -----------------------------------------------------------------------
@@ -189,6 +249,56 @@ public class VisionSwiftBridge: NSObject {
 
 		case .failure(let scanError):
 			deliverFailure(scanError.buildNSDictionary())
+		}
+	}
+
+	/// Runs on handQueue: (re)creates the hand service when needed, then
+	/// detects hands and delivers the result.
+	private func processHands(imageData: Data, imageInfo: NSDictionary, width: Int, height: Int) {
+		if handLandmarkerService != nil && handServiceMaxHands != maxHands {
+			handLandmarkerService = nil
+		}
+
+		if handLandmarkerService == nil {
+			do {
+				handLandmarkerService = try handLandmarkerFactory(maxHands)
+				handServiceMaxHands = maxHands
+			} catch {
+				NSLog("[VisionSwiftBridge] Failed to initialise HandLandmarkerService: \(error)")
+				deliverHandFailure(ScanError(code: .internalError,
+											description: "Hand landmarker failed to initialise: \(error)"))
+				return
+			}
+		}
+
+		guard let service = handLandmarkerService else { return }
+
+		guard let image = ImageInfo.makeUIImage(from: imageData, width: width, height: height) else {
+			deliverHandFailure(ScanError(code: .invalidImage,
+										description: "Could not construct UIImage from buffer"))
+			return
+		}
+
+		switch service.detect(image: image) {
+		case .success(let hands) where hands.isEmpty:
+			deliverHandFailure(ScanError(code: .nothingDetected,
+										description: "No hands detected in image"))
+
+		case .success(let hands):
+			let result = HandScanResult(hands: hands, imageInfo: imageInfo).buildNSDictionary()
+			DispatchQueue.main.async { [weak self] in
+				self?.delegate?.handLandmarksReady(result: result)
+			}
+
+		case .failure(let scanError):
+			deliverHandFailure(scanError)
+		}
+	}
+
+	private func deliverHandFailure(_ error: ScanError) {
+		let dict = error.buildNSDictionary()
+		DispatchQueue.main.async { [weak self] in
+			self?.delegate?.handLandmarksFailed(error: dict)
 		}
 	}
 

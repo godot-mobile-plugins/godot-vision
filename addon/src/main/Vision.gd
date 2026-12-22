@@ -8,6 +8,8 @@ class_name Vision extends Node
 
 signal face_mesh_ready(result: FaceScanResult)
 signal face_mesh_failed(error: ScanError)
+signal hand_landmarks_ready(result: HandScanResult)
+signal hand_landmarks_failed(error: ScanError)
 
 const PLUGIN_SINGLETON_NAME: String = "@pluginName@"
 
@@ -18,12 +20,23 @@ const DEFAULT_MAX_FACES: int = 5
 ## Hard upper bound accepted by the underlying plugins on both platforms.
 const ABSOLUTE_MAX_FACES: int = 20
 
+## Default maximum number of hands reported per scan_hands() call.
+## Mirrors VisionPlugin.java DEFAULT_MAX_HANDS and HandLandmarkerService.defaultMaxHands.
+const DEFAULT_MAX_HANDS: int = 2
+
+## Hard upper bound on the hand limit accepted by the underlying plugins on both platforms.
+const ABSOLUTE_MAX_HANDS: int = 10
+
 var _plugin_singleton: Object
 
 ## Current face limit.  Updated by set_max_faces(); re-applied whenever the
 ## plugin singleton is (re-)connected so that an app-resume does not silently
 ## reset the limit back to the plugin's own default.
 var _max_faces: int = DEFAULT_MAX_FACES
+
+## Current hand limit.  Updated by set_max_hands() and re-applied on reconnect,
+## like _max_faces.
+var _max_hands: int = DEFAULT_MAX_HANDS
 
 
 func _ready() -> void:
@@ -50,9 +63,12 @@ func _update_plugin() -> void:
 func _connect_signals() -> void:
 	_plugin_singleton.connect("face_mesh_ready", _on_face_mesh_ready)
 	_plugin_singleton.connect("face_mesh_failed", _on_face_mesh_failed)
-	# Re-apply the stored face limit in case the singleton was restarted
-	# (e.g. after an app-resume) and reverted to its own default.
+	_plugin_singleton.connect("hand_landmarks_ready", _on_hand_landmarks_ready)
+	_plugin_singleton.connect("hand_landmarks_failed", _on_hand_landmarks_failed)
+	# Re-apply the stored limits in case the singleton was restarted
+	# (e.g. after an app-resume) and reverted to its own defaults.
 	_plugin_singleton.set_max_faces(_max_faces)
+	_plugin_singleton.set_max_hands(_max_hands)
 
 
 # ---------------------------------------------------------------------------
@@ -91,16 +107,52 @@ func set_max_faces(a_max_faces: int) -> void:
 # ---------------------------------------------------------------------------
 func scan_face(a_image: Image) -> void:
 	if _plugin_singleton:
-		# ML Kit / MediaPipe expects RGBA8 raw bytes (matches Godot's FORMAT_RGBA8 layout).
-		var scan_image := a_image
-		if scan_image.get_format() != Image.FORMAT_RGBA8:
-			scan_image = Image.new()
-			scan_image.copy_from(a_image)
-			scan_image.convert(Image.FORMAT_RGBA8)
-
-		_plugin_singleton.scan_face(ImageInfo.create_from_image(scan_image).get_raw_data())
+		_plugin_singleton.scan_face(_to_rgba8_image_info(a_image).get_raw_data())
 	else:
 		GmpLogger.log_error("%s plugin not initialized" % PLUGIN_SINGLETON_NAME)
+
+
+# ---------------------------------------------------------------------------
+# set_max_hands
+#
+# Sets the maximum number of hands the detector will report per scan.
+# Accepts values in [1, ABSOLUTE_MAX_HANDS]; values outside this range are
+# clamped.  Defaults to DEFAULT_MAX_HANDS (2).  Supported on both Android and
+# iOS; the new limit takes effect on the next scan_hands() call and is
+# re-applied automatically if the plugin singleton is reconnected.
+# ---------------------------------------------------------------------------
+func set_max_hands(a_max_hands: int) -> void:
+	_max_hands = clampi(a_max_hands, 1, ABSOLUTE_MAX_HANDS)
+	if _plugin_singleton:
+		_plugin_singleton.set_max_hands(_max_hands)
+
+
+# ---------------------------------------------------------------------------
+# scan_hands
+# Sends an image to the plugin for hand landmark detection (MediaPipe Hand
+# Landmarker on both platforms).  The image is automatically converted to
+# FORMAT_RGBA8 when necessary.  Listen to the hand_landmarks_ready /
+# hand_landmarks_failed signals for results.  When the image contains no
+# hands, hand_landmarks_failed is emitted with ScanError.Code.NO_CODE_DETECTED.
+#
+# The hand model is loaded on the first call, so the first result takes
+# longer than the ones after it.
+# ---------------------------------------------------------------------------
+func scan_hands(a_image: Image) -> void:
+	if _plugin_singleton:
+		_plugin_singleton.scan_hands(_to_rgba8_image_info(a_image).get_raw_data())
+	else:
+		GmpLogger.log_error("%s plugin not initialized" % PLUGIN_SINGLETON_NAME)
+
+
+# ML Kit / MediaPipe expects RGBA8 raw bytes (matches Godot's FORMAT_RGBA8 layout).
+static func _to_rgba8_image_info(a_image: Image) -> ImageInfo:
+	var scan_image := a_image
+	if scan_image.get_format() != Image.FORMAT_RGBA8:
+		scan_image = Image.new()
+		scan_image.copy_from(a_image)
+		scan_image.convert(Image.FORMAT_RGBA8)
+	return ImageInfo.create_from_image(scan_image)
 
 
 func _on_face_mesh_ready(a_dict: Dictionary) -> void:
@@ -109,6 +161,14 @@ func _on_face_mesh_ready(a_dict: Dictionary) -> void:
 
 func _on_face_mesh_failed(a_dict: Dictionary) -> void:
 	face_mesh_failed.emit(ScanError.new(a_dict))
+
+
+func _on_hand_landmarks_ready(a_dict: Dictionary) -> void:
+	hand_landmarks_ready.emit(HandScanResult.new(a_dict))
+
+
+func _on_hand_landmarks_failed(a_dict: Dictionary) -> void:
+	hand_landmarks_failed.emit(ScanError.new(a_dict))
 
 
 # ===========================================================================
@@ -219,6 +279,83 @@ static func _draw_face_mesh(a_image: Image, a_face: FaceMeshInfo, a_width: int, 
 		_bresenham_line(a_image, p0, p1, a_width, a_height, a_color)
 		_bresenham_line(a_image, p1, p2, a_width, a_height, a_color)
 		_bresenham_line(a_image, p2, p0, a_width, a_height, a_color)
+
+
+# ===========================================================================
+# HAND LANDMARK DRAWING UTILITIES
+#
+# Both methods accept the HandScanResult emitted by the hand_landmarks_ready
+# signal and draw each hand's skeleton: a line for every pair in
+# HandInfo.CONNECTIONS and a small square on each of the 21 landmarks.
+# ===========================================================================
+
+
+# ---------------------------------------------------------------------------
+# generate_hand_landmarks_image
+#
+# Returns a new Image (FORMAT_RGBA8) of the given dimensions whose background
+# is fully transparent and whose pixels show the hand skeletons in a_color,
+# to be composited over the original camera frame as a separate layer.
+# ---------------------------------------------------------------------------
+static func generate_hand_landmarks_image(
+	a_result: HandScanResult, a_width: int, a_height: int, a_color: Color
+) -> Image:
+	var image := Image.create(a_width, a_height, false, Image.FORMAT_RGBA8)
+	image.fill(Color(0.0, 0.0, 0.0, 0.0))
+
+	if not a_result.is_valid():
+		return image
+
+	for hand in a_result.get_hands():
+		_draw_hand(image, hand, a_width, a_height, a_color)
+
+	return image
+
+
+# ---------------------------------------------------------------------------
+# draw_hand_landmarks_on_image
+#
+# Returns a NEW Image (FORMAT_RGBA8) that is a copy of a_original with the
+# hand skeletons painted on top in a_color.  The original is not modified.
+# ---------------------------------------------------------------------------
+static func draw_hand_landmarks_on_image(a_original: Image, a_result: HandScanResult, a_color: Color) -> Image:
+	var result := Image.new()
+	result.copy_from(a_original)
+	if result.get_format() != Image.FORMAT_RGBA8:
+		result.convert(Image.FORMAT_RGBA8)
+
+	if not a_result.is_valid():
+		return result
+
+	for hand in a_result.get_hands():
+		_draw_hand(result, hand, result.get_width(), result.get_height(), a_color)
+
+	return result
+
+
+# ---------------------------------------------------------------------------
+# _draw_hand  (private helper)
+# ---------------------------------------------------------------------------
+static func _draw_hand(a_image: Image, a_hand: HandInfo, a_width: int, a_height: int, a_color: Color) -> void:
+	if not a_hand.is_valid():
+		return
+
+	var pixels: Array[Vector2i] = []
+	for landmark in a_hand.get_landmarks():
+		pixels.append(Vector2i(int(landmark.x * a_width), int(landmark.y * a_height)))
+	var n_points := pixels.size()
+
+	for connection in HandInfo.CONNECTIONS:
+		if connection.x < n_points and connection.y < n_points:
+			_bresenham_line(a_image, pixels[connection.x], pixels[connection.y], a_width, a_height, a_color)
+
+	# Mark each landmark with a square that scales with the image size.
+	var radius: int = maxi(1, int(mini(a_width, a_height) / 200.0))
+	for pixel in pixels:
+		var rect := Rect2i(pixel - Vector2i(radius, radius), Vector2i(radius * 2 + 1, radius * 2 + 1))
+		rect = rect.intersection(Rect2i(0, 0, a_width, a_height))
+		if rect.has_area():
+			a_image.fill_rect(rect, a_color)
 
 
 # ---------------------------------------------------------------------------

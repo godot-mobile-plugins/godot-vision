@@ -34,6 +34,10 @@ struct ScanError: Error {
 		case noFaceDetected = 2   // Android: NO_CODE_DETECTED
 		case scannerFailure = 3
 		case internalError  = 4
+
+		/// The generic "nothing found" code, used when a scan finds no hands.
+		/// Same value as noFaceDetected (and Android's NO_CODE_DETECTED).
+		static let nothingDetected = Code.noFaceDetected
 	}
 
 	// -----------------------------------------------------------------------

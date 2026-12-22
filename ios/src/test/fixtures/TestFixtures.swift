@@ -63,6 +63,30 @@ enum TestFixtures {
 	}
 
 	// -----------------------------------------------------------------------
+	// HandLandmarkerService.DetectedHand factories
+	// -----------------------------------------------------------------------
+
+	/// 21 landmarks; landmark[i] = (i / 20, i / 40, -i / 100).
+	static var handLandmarks: [(x: Float, y: Float, z: Float)] {
+		(0..<21).map { i in (x: Float(i) / 20, y: Float(i) / 40, z: Float(-i) / 100) }
+	}
+
+	/// 21 world landmarks; landmark[i] = (i / 1000, -i / 1000, i / 2000).
+	static var handWorldLandmarks: [(x: Float, y: Float, z: Float)] {
+		(0..<21).map { i in (x: Float(i) / 1000, y: Float(-i) / 1000, z: Float(i) / 2000) }
+	}
+
+	static func makeDetectedHand(
+		handedness: String = "Right", score: Float = 0.9
+	) -> HandLandmarkerService.DetectedHand {
+		HandLandmarkerService.DetectedHand(
+			landmarks: handLandmarks,
+			worldLandmarks: handWorldLandmarks,
+			handedness: handedness,
+			handednessScore: score)
+	}
+
+	// -----------------------------------------------------------------------
 	// Raw RGBA8 pixel buffer factories
 	// -----------------------------------------------------------------------
 

@@ -142,6 +142,12 @@ layout_mode = 2
 size_flags_horizontal = 3
 text = "Hat"
 
+[node name="HandsCheckBox" type="CheckBox" parent="CanvasLayer/MainContainer/VBoxContainer/Scan/OptionsHBC" unique_id=1377284920]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Hands"
+
 [node name="RichTextLabel" type="RichTextLabel" parent="CanvasLayer/MainContainer/VBoxContainer" unique_id=960279031]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 210)
@@ -165,3 +171,5 @@ metadata/_custom_type_script = "uid://c0is1ndgpwur4"
 [connection signal="frame_available" from="NativeCamera" to="." method="_on_native_camera_frame_available"]
 [connection signal="face_mesh_failed" from="Vision" to="." method="_on_vision_face_mesh_failed"]
 [connection signal="face_mesh_ready" from="Vision" to="." method="_on_vision_face_mesh_ready"]
+[connection signal="hand_landmarks_failed" from="Vision" to="." method="_on_vision_hand_landmarks_failed"]
+[connection signal="hand_landmarks_ready" from="Vision" to="." method="_on_vision_hand_landmarks_ready"]

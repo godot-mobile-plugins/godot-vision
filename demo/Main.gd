@@ -18,6 +18,7 @@ extends Node
 @onready var mustache_check_box: CheckBox = %MustacheCheckBox
 @onready var glasses_check_box: CheckBox = %GlassesCheckBox
 @onready var hat_check_box: CheckBox = %HatCheckBox
+@onready var hands_check_box: CheckBox = %HandsCheckBox
 @onready var _label := %RichTextLabel as RichTextLabel
 @onready var _android_texture_rect := %AndroidTextureRect as TextureRect
 @onready var _ios_texture_rect := %iOSTextureRect as TextureRect
@@ -108,8 +109,13 @@ func _on_native_camera_frame_available(a_info: FrameInfo) -> void:
 		_print_to_screen("Received empty image!", true)
 		return
 
-	_print_to_screen("Scanning received frame")
-	vision_node.scan_face(image)
+	# With "Hands" checked, frames go to the hand landmarker instead of the face mesh detector.
+	if hands_check_box.button_pressed:
+		_print_to_screen("Scanning received frame for hands")
+		vision_node.scan_hands(image)
+	else:
+		_print_to_screen("Scanning received frame")
+		vision_node.scan_face(image)
 
 	# Force execution on main thread
 	call_deferred("_update_scan_texture", image)
@@ -154,6 +160,21 @@ func _on_vision_face_mesh_ready(a_result: FaceScanResult) -> void:
 
 func _on_vision_face_mesh_failed(error: ScanError) -> void:
 	_print_to_screen("Face mesh failed [%s] %s" % [ScanError.Code.keys()[error.get_code()], error.get_description()])
+
+
+func _on_vision_hand_landmarks_ready(a_result: HandScanResult) -> void:
+	var __hands: Array = a_result.get_hands()
+	var __labels: PackedStringArray = []
+	for __hand: HandInfo in __hands:
+		__labels.append("%s (%.2f)" % [__hand.get_handedness(), __hand.get_handedness_score()])
+	_print_to_screen("Hands found: %s" % ", ".join(__labels))
+	_update_mesh_texture(Vision.draw_hand_landmarks_on_image(a_result.get_image().to_image(), a_result, mesh_color))
+
+
+func _on_vision_hand_landmarks_failed(error: ScanError) -> void:
+	_print_to_screen(
+		"Hand landmarks failed [%s] %s" % [ScanError.Code.keys()[error.get_code()], error.get_description()]
+	)
 
 
 # ---------------------------------------------------------------------------

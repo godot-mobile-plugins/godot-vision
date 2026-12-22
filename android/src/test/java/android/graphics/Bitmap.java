@@ -33,7 +33,11 @@ public class Bitmap {
 	// -- Stub methods -------------------------------------------------------
 
 	/** No-op - the buffer is ignored in tests; the bitmap data is irrelevant. */
-	public void copyPixelsFromBuffer(Buffer src) { /* no-op */
+	public void copyPixelsFromBuffer(Buffer src) {
+		// Like the real Bitmap (4 bytes per ARGB_8888 pixel), reject a buffer that is too small.
+		if (src.remaining() < width * height * 4) {
+			throw new RuntimeException("Buffer not large enough for pixels");
+		}
 	}
 
 	public int getWidth() {
