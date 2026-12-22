@@ -1,21 +1,20 @@
 #
-# © 2026-present https://github.com/cengiz-pz
+# Copyright (c) 2026-present Godot Mobile Plugins (https://github.com/godot-mobile-plugins)
 #
 
 [versions]
 
 # -- Android -------------------------------------------------------------------
-compileSdk = "35"
+compileSdk = "36"
 minSdk = "24"
-buildTools = "35.0.0"
-android-lib-plugin = "8.6.1"
+buildTools = "36.1.0"
+android-gradle-plugin = "9.2.0"
 
 # -- Build tool dependencies ---------------------------------------------------
-kotlin-android-plugin = "2.0.21"
 undercouch-download-plugin = "5.6.0"
 checkstyle = "12.3.1"
-openrewrite = "6.27.1"
-rewrite-static-analysis = "1.22.0"
+openrewrite = "7.35.0"
+rewrite-static-analysis = "2.37.0"
 node-plugin = "7.1.0"
 node-env = "22.0.0"
 kotlinx-serialization = "1.6.3"
@@ -27,9 +26,13 @@ mockk = "1.13.17"
 opengl-api = "gl1.1-android-2.1_r1"
 
 # -- Godot plugin dependencies -------------------------------------------------
+# NOTE: In Godot 4.8+ exports, remote dependencies declared here are resolved inside the
+# generated project's fusedDepsLib module (com.android.fused-library), not in the app
+# module. Only platform()/enforcedPlatform() BOM entries stay in the app module.
 androidx-appcompat = "1.7.1"
 mediapipe = "0.10.32"
 mlkit-fmd = "16.0.0-beta3"
+
 
 [libraries]
 
@@ -41,6 +44,7 @@ build-logic-kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotli
 test-junit-jupiter = { module = "org.junit.jupiter:junit-jupiter", version.ref = "junit-jupiter" }
 test-mockito-core = { module = "org.mockito:mockito-core", version.ref = "mockito" }
 test-mockito-junit-jupiter = { module = "org.mockito:mockito-junit-jupiter", version.ref = "mockito" }
+test-mockk = { module = "io.mockk:mockk", version.ref = "mockk" }
 
 # -- Runtime-only test libraries (aliases starting with "test-runtime-" -> testRuntimeOnly) --
 test-runtime-junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher", version.ref = "junit-jupiter" }
@@ -51,11 +55,10 @@ runtime-androidx-appcompat = { module = "androidx.appcompat:appcompat", version.
 runtime-mediapipe-tasks-vision = { module = "com.google.mediapipe:tasks-vision", version.ref = "mediapipe" }
 runtime-mlkit-face-mesh-detection = { module = "com.google.mlkit:face-mesh-detection", version.ref = "mlkit-fmd" }
 
+
 [plugins]
 
-android-library = { id = "com.android.library", version.ref = "android-lib-plugin" }
-kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin-android-plugin" }
+android-library = { id = "com.android.library", version.ref = "android-gradle-plugin" }
 undercouch-download = { id = "de.undercouch.download", version.ref = "undercouch-download-plugin" }
 openrewrite = { id = "org.openrewrite.rewrite", version.ref = "openrewrite" }
 node = { id = "com.github.node-gradle.node", version.ref = "node-plugin" }
-kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin-android-plugin" }
